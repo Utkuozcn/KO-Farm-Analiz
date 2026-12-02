@@ -542,6 +542,7 @@
           <span class="dot"></span>
           <span id="rateText">Luna kurları çekiliyor…</span>
           <button type="button" id="bRate" class="mini">↻ Yenile</button>
+          <button type="button" id="bManual" class="mini">✎ Elle gir</button>
         </div>
         <div class="note fixed-note">
           <strong>1 GB = 100.000.000 Noah</strong> · <strong>1 KC = 0,575 TL</strong> ·
@@ -669,6 +670,7 @@ const P_MANA = 5400;   // Mana Potion sabit Noah
 const P_WOLF = 500;    // Wolf sabit Noah
 
 const DEF = {
+  manual: false,
   gbBuy: "", gbSell: "",
   minutes: "",
   qHeal: "", qMana: "", qHam: "", qWolf: "", qOther: "",
@@ -828,7 +830,7 @@ function render() {
 }
 
 const allInputs = [...document.querySelectorAll("input[data-k]")];
-const inputs = allInputs.filter(i => !i.readOnly); // kur alanları kullanıcı tarafından değiştirilemez
+const inputs = allInputs; // kur alanları yalnızca "Elle gir" modunda yazılabilir (readonly iken zaten yazılamaz)
 function load() { allInputs.forEach(i => i.value = S[i.dataset.k] ?? ""); }
 let _q = 0;
 function queue() {
@@ -860,7 +862,7 @@ inputs.forEach(i => {
 
 $("bReset").onclick = () => {
   if (confirm("Tüm alanlar sıfırlansın mı?")) {
-    S = { ...DEF, gbBuy: S.gbBuy, gbSell: S.gbSell, rateTime: S.rateTime }; load(); save(); render();
+    S = { ...DEF, gbBuy: S.gbBuy, gbSell: S.gbSell, rateTime: S.rateTime, manual: S.manual }; load(); save(); render();
   }
 };
 $("bPrint").onclick = () => window.print();
@@ -1027,12 +1029,25 @@ function setRateStatus(state, msg) {
   $("rateText").textContent = msg;
 }
 
-function setManual(on) {
-  ["f_gbBuy", "f_gbSell"].forEach(id => { const el = $(id); el.readOnly = !on; el.classList.toggle("locked", !on); });
+function lockRates(locked) {
+  ["f_gbBuy", "f_gbSell"].forEach(id => { const el = $(id); el.readOnly = locked; el.classList.toggle("locked", locked); });
 }
+function setManual(on, focus) {
+  S.manual = !!on; save();
+  lockRates(!on);
+  $("bManual").textContent = on ? "⟲ Otomatiğe dön" : "✎ Elle gir";
+  if (on) {
+    setRateStatus("ok", "Elle girilen kurlar kullanılıyor · otomatik güncelleme durdu");
+    if (focus) $("f_gbBuy").focus();
+  }
+  render();
+}
+$("bManual").addEventListener("click", () => {
+  if (S.manual) { setManual(false); refreshRates(); } else setManual(true, true);
+});
 let rateBusy = false;
 async function refreshRates() {
-  if (rateBusy) return;
+  if (rateBusy || S.manual) return;
   rateBusy = true;
   $("bRate").disabled = true;
   setRateStatus("load", "Luna GB kurları çekiliyor…");
@@ -1043,19 +1058,19 @@ async function refreshRates() {
     S.rateTime = time || Date.now();
     load(); save(); render();
     setRateStatus("ok", `${time ? 'Son değişim' : 'Canlı'} · ${label} Luna · ${hhmm(S.rateTime)}`);
-    setManual(false);
+    lockRates(true);
   } catch (e) {
     const has = num(S.gbBuy) > 0 && num(S.gbSell) > 0;
     setRateStatus("err", has
       ? `Canlı kur alınamadı (${e.message}). Son kaydedilen değerler kullanılıyor${S.rateTime ? " (" + hhmm(S.rateTime) + ")" : ""}.`
       : `Kurlar çekilemedi: ${e.message}. ↻ Yenile'yi deneyin ya da kurları elle girin.`);
-    if (!has) setManual(true);
+    if (!has) lockRates(false);
   } finally {
     rateBusy = false;
     $("bRate").disabled = false;
   }
 }
-$("bRate").addEventListener("click", refreshRates);
+$("bRate").addEventListener("click", () => { if (S.manual) setManual(false); refreshRates(); });
 
 /* ============ PNG KARTI ============ */
 function siteBgUrl() {
@@ -1385,7 +1400,7 @@ async function drawCard(farmTitle) {
   ctx.font = `500 12.5px ${BODY}`;
   ctx.fillStyle = "#98a3ba";
   ctx.fillText(
-    `GB Alış ${fmt(c.gbBuy, 2)} TL  ·  GB Satış ${fmt(c.gbSell, 2)} TL  ·  Kaynak: ucuzagb.com`,
+    `GB Alış ${fmt(c.gbBuy, 2)} TL  ·  GB Satış ${fmt(c.gbSell, 2)} TL  ·  Kaynak: ${S.manual ? 'elle girildi' : 'ucuzagb.com'}`,
     cx, cardY + cardH - 22
   );
   ctx.textAlign = "left";
@@ -1404,7 +1419,7 @@ async function drawCard(farmTitle) {
 
 load();
 render();
-refreshRates();
+if (S.manual) setManual(true); else refreshRates();
 setInterval(() => { if (!document.hidden) refreshRates(); }, 2 * 60 * 1000);   // site 2 dk'da bir güncelleniyor
 </script>
 </body>
