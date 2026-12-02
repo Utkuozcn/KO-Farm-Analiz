@@ -1,1 +1,24 @@
-
+name: Luna GB kurunu güncelle
+on:
+  schedule:
+    - cron: "*/5 * * * *"   # en sık 5 dk; GitHub yoğunlukta birkaç dk geciktirebilir
+  workflow_dispatch: {}      # Actions sekmesinden elle de çalıştırabilirsin
+permissions:
+  contents: write
+concurrency:
+  group: rates
+  cancel-in-progress: true
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node scripts/fetch-rates.mjs
+      - name: Değiştiyse commit'le
+        run: |
+          git config user.name "rates-bot"
+          git config user.email "rates-bot@users.noreply.github.com"
+          git add rates.json
+          git diff --cached --quiet || (git commit -m "Luna GB kuru güncellendi" && git push)
