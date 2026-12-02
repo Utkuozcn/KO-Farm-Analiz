@@ -1,7 +1,7 @@
 name: Luna GB kurunu güncelle
 on:
   schedule:
-    - cron: "*/5 * * * *"   # en sık 5 dk; GitHub yoğunlukta birkaç dk geciktirebilir
+    - cron: "7,22,37,52 * * * *"   # en sık 5 dk; GitHub yoğunlukta birkaç dk geciktirebilir
   workflow_dispatch: {}      # Actions sekmesinden elle de çalıştırabilirsin
 permissions:
   contents: write
