@@ -994,7 +994,17 @@ function firstOk(tasks) {
   });
 }
 
+async function fetchLocalRates() {                     // GitHub Actions'ın yazdığı rates.json (aynı site, CORS yok)
+  const r = await fetch("rates.json?_=" + Date.now(), { cache: "no-store" });
+  if (!r.ok) throw new Error("rates.json yok");
+  const j = await r.json();
+  const ok = sane({ buy: +j.buy, sell: +j.sell });
+  if (!ok) throw new Error("rates.json geçersiz");
+  return { ...ok, label: "GitHub verisi", time: Date.parse(j.updated) || Date.now() };
+}
+
 async function fetchRates() {
+  try { return await fetchLocalRates(); } catch (e) { /* yoksa doğrudan/köprü yöntemlerine geç */ }
   const stamp = "?_=" + Date.now();
   const mk = (src, parse, label) => BRIDGES.map(b => async () => {
     const url = b === BRIDGES[4] ? src : src + stamp;                 // jina için sade adres
@@ -1027,12 +1037,12 @@ async function refreshRates() {
   $("bRate").disabled = true;
   setRateStatus("load", "Luna GB kurları çekiliyor…");
   try {
-    const { buy, sell, label } = await fetchRates();
+    const { buy, sell, label, time } = await fetchRates();
     S.gbBuy = fmt(buy, 2);
     S.gbSell = fmt(sell, 2);
-    S.rateTime = Date.now();
+    S.rateTime = time || Date.now();
     load(); save(); render();
-    setRateStatus("ok", `Canlı · ${label} Luna · ${hhmm(S.rateTime)} güncellendi`);
+    setRateStatus("ok", `${time ? 'Son değişim' : 'Canlı'} · ${label} Luna · ${hhmm(S.rateTime)}`);
     setManual(false);
   } catch (e) {
     const has = num(S.gbBuy) > 0 && num(S.gbSell) > 0;
