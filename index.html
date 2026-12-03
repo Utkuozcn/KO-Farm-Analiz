@@ -996,6 +996,20 @@ function firstOk(tasks) {
   });
 }
 
+/* Cloudflare Worker adresin hazır olunca buraya yapıştır (boşsa atlanır). Örn: "https://luna-gb.KULLANICI.workers.dev" */
+const WORKER_URL = "https://ko-gb.utkuozcan048.workers.dev/";
+
+async function fetchWorkerRates() {                    // her çağrıda kaynağı o anda çeker → gerçek canlı
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 9000);
+  try {
+    const r = await fetch(WORKER_URL, { signal: ctl.signal, cache: "no-store" });
+    const j = await r.json();
+    const ok = r.ok && sane({ buy: +j.buy, sell: +j.sell });
+    if (!ok) throw new Error(j.error || "worker geçersiz");
+    return { ...ok, label: "Canlı (Worker)", time: Date.now() };
+  } finally { clearTimeout(t); }
+}
+
 async function fetchLocalRates() {                     // GitHub Actions'ın yazdığı rates.json (aynı site, CORS yok)
   const r = await fetch("rates.json?_=" + Date.now(), { cache: "no-store" });
   if (!r.ok) throw new Error("rates.json yok");
@@ -1006,6 +1020,7 @@ async function fetchLocalRates() {                     // GitHub Actions'ın yaz
 }
 
 async function fetchRates() {
+  if (WORKER_URL) { try { return await fetchWorkerRates(); } catch (e) { /* GitHub verisine geç */ } }
   try { return await fetchLocalRates(); } catch (e) { /* yoksa doğrudan/köprü yöntemlerine geç */ }
   const stamp = "?_=" + Date.now();
   const mk = (src, parse, label) => BRIDGES.map(b => async () => {
@@ -1057,7 +1072,7 @@ async function refreshRates() {
     S.gbSell = fmt(sell, 2);
     S.rateTime = time || Date.now();
     load(); save(); render();
-    setRateStatus("ok", `${time ? 'Son değişim' : 'Canlı'} · ${label} Luna · ${hhmm(S.rateTime)}`);
+    setRateStatus("ok", `${label === 'GitHub verisi' ? 'Son değişim' : 'Canlı'} · ${label} Luna · ${hhmm(S.rateTime)}`);
     lockRates(true);
   } catch (e) {
     const has = num(S.gbBuy) > 0 && num(S.gbSell) > 0;
